@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.SYNC_BOT_TOKEN || github.token }}
 
       - name: Set up Git
         run: |
@@ -73,11 +73,16 @@ jobs:
       - name: Push branch, open PR, and auto-merge if checks pass
         if: steps.check-merge.outputs.no-merge-needed == 'false' && steps.merge.outputs.has-changes == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.SYNC_BOT_TOKEN || github.token }}
+          HAS_SYNC_BOT_TOKEN: ${{ secrets.SYNC_BOT_TOKEN != '' }}
           BRANCH: ${{ steps.merge.outputs.branch }}
           RELEASE_TAG: ${{ steps.check-merge.outputs.release-tag }}
         run: |
           set -euo pipefail
+
+          if [ "$HAS_SYNC_BOT_TOKEN" != "true" ]; then
+            echo "::notice::SYNC_BOT_TOKEN is not set; falling back to GITHUB_TOKEN (GitHub will not automatically trigger PR CI checks on bot-created PRs)."
+          fi
 
           git push --force-with-lease origin "$BRANCH"
 

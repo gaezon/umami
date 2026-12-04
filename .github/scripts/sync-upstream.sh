@@ -130,7 +130,7 @@ resolve_fork_local_conflicts() {
   while IFS= read -r path; do
     [ -z "$path" ] && continue
     case "$path" in
-      .github/workflows/*|.gitignore) ;;
+      .github/workflows/*|.gitignore|README.md|LICENSE) ;;
       *) non_fork_conflicts+="$path"$'\n' ;;
     esac
   done <<<"$conflict_paths"
@@ -146,7 +146,7 @@ resolve_fork_local_conflicts() {
   while IFS= read -r path; do
     [ -z "$path" ] && continue
     case "$path" in
-      .github/workflows/*|.gitignore)
+      .github/workflows/*|.gitignore|README.md|LICENSE)
         echo " - $path"
         git checkout --ours -- "$path"
         git add -- "$path"
