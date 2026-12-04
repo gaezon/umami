@@ -18,7 +18,6 @@ For the official project, docs, releases, and support, use:
 
 These are the local additions on top of upstream. They are not part of official Umami.
 
-- **Stealth access control** — hide the dashboard from scanners unless a signed cookie is present. See [STEALTH_ACCESS.md](./STEALTH_ACCESS.md).
 - **Public article-views API** — `GET /api/public/article-views` for blog pageview counts. See [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
 - **CI** — Vercel deploy workflows and automatic upstream sync.
 
@@ -70,7 +69,7 @@ Optional: set `TWO_FACTOR_ENCRYPTION_KEY` to a 64-character hex string to enable
 
 MCP is disabled by default. Set `MCP_ENABLED=1` to enable the `/mcp` endpoint, then authenticate with an API key generated under Settings → API keys.
 
-Fork-specific variables are documented in [STEALTH_ACCESS.md](./STEALTH_ACCESS.md) and [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
+Fork-specific variables are documented in [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
 
 ### Build and start
 
