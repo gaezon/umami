@@ -69,7 +69,10 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
 const TIMESTAMP = 1700000000;
 
-function sendEventRequest(headers: Record<string, string>) {
+function sendEventRequest(
+  headers: Record<string, string>,
+  payloadOverrides: Record<string, unknown> = {},
+) {
   return POST(
     new Request('http://localhost/api/send', {
       method: 'POST',
@@ -88,6 +91,7 @@ function sendEventRequest(headers: Record<string, string>) {
           screen: '1920x1080',
           language: 'zh-CN',
           timestamp: TIMESTAMP,
+          ...payloadOverrides,
         },
       }),
     }),
@@ -293,6 +297,68 @@ describe('/api/send first-party proxy contract', () => {
         country: 'US',
         region: 'US-CA',
         city: 'San Jose',
+      }),
+    );
+  });
+
+  test('ignores client payload.ip and payload.userAgent on authenticated proxy requests without falling back to maxmind', async () => {
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'shared-proxy-secret');
+
+    const response = await sendEventRequest(
+      {
+        'x-umami-proxy-secret': 'shared-proxy-secret',
+        'x-umami-proxy-ip': '203.0.113.77',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-real-ip': '198.51.100.99',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      },
+      {
+        ip: '6.6.6.6',
+        userAgent: 'SpoofedBot/1.0',
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(maxmindOpenMock).not.toHaveBeenCalled();
+    expect(isbotMock).toHaveBeenCalledWith(USER_AGENT);
+
+    const body = (await response.json()) as { sessionId: string };
+    const createdAt = new Date(TIMESTAMP * 1000);
+    const expectedSessionId = uuid(
+      WEBSITE_ID,
+      '203.0.113.77',
+      USER_AGENT,
+      getSalt(undefined, createdAt),
+      '',
+    );
+    const spoofedSessionId = uuid(
+      WEBSITE_ID,
+      '6.6.6.6',
+      'SpoofedBot/1.0',
+      getSalt(undefined, createdAt),
+      '',
+    );
+
+    expect(body.sessionId).toBe(expectedSessionId);
+    expect(body.sessionId).not.toBe(spoofedSessionId);
+    expect(createSessionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: expectedSessionId,
+        country: 'CN',
+        region: 'CN-SH',
+        city: 'Shanghai',
+      }),
+    );
+    expect(saveEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: expectedSessionId,
+        country: 'CN',
+        region: 'CN-SH',
+        city: 'Shanghai',
       }),
     );
   });

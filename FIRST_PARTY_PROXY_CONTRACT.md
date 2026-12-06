@@ -34,3 +34,7 @@ Umami Tracker 会取 `document.currentScript.src` 的目录（`https://blog.gaaz
 ### 缺失国家头时的严格行为
 
 当请求已通过 `UMAMI_PROXY_SECRET` 鉴权、但未携带 `x-umami-proxy-country` 时，`getLocation` 直接返回 `null`（存储 `undefined`），**绝不**回退读取第二跳已被 Vercel 覆写的 `x-vercel-ip-*` 请求头，也不尝试加载 Vercel 未打包的 MaxMind `GeoLite2-City.mmdb`。
+
+### 代理请求的客户端 JSON 边界
+
+当请求已通过 `UMAMI_PROXY_SECRET` 鉴权（`isTrustedProxyRequest` 为真）时，[src/lib/detect.ts](./src/lib/detect.ts) 的 `getClientInfo` 会忽略客户端 JSON 请求体中的 `payload.ip` 与 `payload.userAgent`（固定使用可信代理 IP、实际 HTTP `user-agent` 请求头并将 `skipHeaders` 设为 `false`），防止外部请求覆盖可信代理头或意外触发 MaxMind 本地库回退；未携带代理鉴权头的普通直连请求保持原有行为。
