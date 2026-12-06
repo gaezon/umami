@@ -15,7 +15,10 @@ Umami Tracker 会取 `document.currentScript.src` 的目录（`https://blog.gaaz
 
 - 双方 Vercel 运行时环境必须配置相同的环境变量 `UMAMI_PROXY_SECRET`。
 - **博客侧（fail-closed）**：当 `UMAMI_PROXY_SECRET` 缺失或为空时，`/p/e.json` 直接返回 `503`（`Cache-Control: no-store`），拒绝在无鉴权状态下静默降级上报，避免产生缺失真实 IP / 地理位置的失真数据。
-- **Umami 侧**：[src/lib/trusted-proxy.ts](./src/lib/trusted-proxy.ts) 使用 SHA-256 摘要 + `crypto.timingSafeEqual` 比对请求头 `x-umami-proxy-secret` 与 `UMAMI_PROXY_SECRET`；未配置环境变量或密钥不匹配时，彻底忽略所有 `x-umami-proxy-*` 请求头。
+- **Umami 侧（对称 fail-closed + 保留直连兼容）**：
+  - [src/lib/trusted-proxy.ts](./src/lib/trusted-proxy.ts) 使用 SHA-256 摘要 + `crypto.timingSafeEqual` 比对请求头 `x-umami-proxy-secret` 与 `UMAMI_PROXY_SECRET`。
+  - 在 [src/app/api/send/route.ts](./src/app/api/send/route.ts) 入口处，凡携带 `x-umami-proxy-secret` 头但服务端 `UMAMI_PROXY_SECRET` 缺失/为空或密钥不匹配的请求，**直接返回 HTTP `403`**，绝不回退读取第二跳 IP/Geo 并写入失真记录。
+  - 未携带 `x-umami-proxy-secret` 的普通直连采集请求保留原有行为，且忽略任何未鉴权的 `x-umami-proxy-*` 头。
 
 ## 3. 首跳 IP 与地理位置透传头
 

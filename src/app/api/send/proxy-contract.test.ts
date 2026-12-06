@@ -209,11 +209,53 @@ describe('/api/send first-party proxy contract', () => {
     );
   });
 
-  test('ignores spoofed x-umami-proxy-* headers when secret is missing or mismatched', async () => {
+  test('fails closed with 403 and writes nothing when x-umami-proxy-secret is sent while UMAMI_PROXY_SECRET is unset', async () => {
+    const response = await sendEventRequest({
+      'x-umami-proxy-secret': 'shared-proxy-secret',
+      'x-umami-proxy-ip': '203.0.113.77',
+      'x-umami-proxy-country': 'CN',
+      'x-umami-proxy-region': 'SH',
+      'x-umami-proxy-city': 'Shanghai',
+      'x-real-ip': '198.51.100.99',
+      'x-vercel-ip-country': 'US',
+      'x-vercel-ip-country-region': 'CA',
+      'x-vercel-ip-city': 'San Jose',
+    });
+
+    expect(response.status).toBe(403);
+    expect(fetchWebsiteMock).not.toHaveBeenCalled();
+    expect(createSessionMock).not.toHaveBeenCalled();
+    expect(saveEventMock).not.toHaveBeenCalled();
+  });
+
+  test('fails closed with 403 and writes nothing when x-umami-proxy-secret is empty or mismatched', async () => {
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'shared-proxy-secret');
+
+    for (const secretHeader of ['wrong-secret', '']) {
+      const response = await sendEventRequest({
+        'x-umami-proxy-secret': secretHeader,
+        'x-umami-proxy-ip': '203.0.113.77',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-real-ip': '198.51.100.99',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      });
+
+      expect(response.status).toBe(403);
+    }
+
+    expect(fetchWebsiteMock).not.toHaveBeenCalled();
+    expect(createSessionMock).not.toHaveBeenCalled();
+    expect(saveEventMock).not.toHaveBeenCalled();
+  });
+
+  test('preserves direct collection compatibility without x-umami-proxy-secret and ignores unsolicited proxy headers', async () => {
     vi.stubEnv('UMAMI_PROXY_SECRET', 'shared-proxy-secret');
 
     const response = await sendEventRequest({
-      'x-umami-proxy-secret': 'wrong-secret',
       'x-umami-proxy-ip': '203.0.113.77',
       'x-umami-proxy-country': 'CN',
       'x-umami-proxy-region': 'SH',

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   getTrustedProxyIp,
   getTrustedProxyLocationHeaders,
+  hasInvalidProxyAuth,
+  hasProxyAuthHeader,
   isTrustedProxyRequest,
   PROXY_CITY_HEADER,
   PROXY_COUNTRY_HEADER,
@@ -78,5 +80,34 @@ describe('trusted-proxy', () => {
       region: 'SH',
       city: 'Shanghai',
     });
+  });
+
+  test('hasProxyAuthHeader and hasInvalidProxyAuth distinguish direct requests from failed proxy auth', () => {
+    const directHeaders = new Headers({
+      [PROXY_IP_HEADER]: '203.0.113.5',
+    });
+
+    expect(hasProxyAuthHeader(directHeaders)).toBe(false);
+    expect(hasInvalidProxyAuth(directHeaders)).toBe(false);
+
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'expected-secret');
+    expect(hasProxyAuthHeader(directHeaders)).toBe(false);
+    expect(hasInvalidProxyAuth(directHeaders)).toBe(false);
+
+    vi.unstubAllEnvs();
+    const proxyHeaders = new Headers({
+      [PROXY_SECRET_HEADER]: 'expected-secret',
+    });
+    expect(hasProxyAuthHeader(proxyHeaders)).toBe(true);
+    expect(hasInvalidProxyAuth(proxyHeaders)).toBe(true);
+
+    vi.stubEnv('UMAMI_PROXY_SECRET', '');
+    expect(hasInvalidProxyAuth(proxyHeaders)).toBe(true);
+
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'expected-secret');
+    expect(hasInvalidProxyAuth(new Headers({ [PROXY_SECRET_HEADER]: '' }))).toBe(true);
+    expect(hasInvalidProxyAuth(new Headers({ [PROXY_SECRET_HEADER]: '   ' }))).toBe(true);
+    expect(hasInvalidProxyAuth(new Headers({ [PROXY_SECRET_HEADER]: 'wrong-secret' }))).toBe(true);
+    expect(hasInvalidProxyAuth(proxyHeaders)).toBe(false);
   });
 });

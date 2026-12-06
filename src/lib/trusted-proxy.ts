@@ -17,6 +17,10 @@ function sha256(value: string): Buffer {
   return crypto.createHash('sha256').update(value, 'utf8').digest();
 }
 
+export function hasProxyAuthHeader(headers: Headers): boolean {
+  return headers.has(PROXY_SECRET_HEADER);
+}
+
 export function isTrustedProxyRequest(headers: Headers): boolean {
   const expectedSecret = process.env[UMAMI_PROXY_SECRET_ENV]?.trim();
   if (!expectedSecret) {
@@ -29,6 +33,10 @@ export function isTrustedProxyRequest(headers: Headers): boolean {
   }
 
   return crypto.timingSafeEqual(sha256(providedSecret), sha256(expectedSecret));
+}
+
+export function hasInvalidProxyAuth(headers: Headers): boolean {
+  return hasProxyAuthHeader(headers) && !isTrustedProxyRequest(headers);
 }
 
 export function getTrustedProxyIp(headers: Headers): string | null {
