@@ -19,6 +19,7 @@ For the official project, docs, releases, and support, use:
 These are the local additions on top of upstream. They are not part of official Umami.
 
 - **Public article-views API** — `GET /api/public/article-views` for blog pageview counts. See [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
+- **Trusted first-party proxy headers** — When `UMAMI_PROXY_SECRET` matches `x-umami-proxy-secret`, `/api/send` reads client IP and geolocation from `x-umami-proxy-ip`, `x-umami-proxy-country`, `x-umami-proxy-region`, and `x-umami-proxy-city` instead of overwritten second-hop proxy headers; requests carrying `x-umami-proxy-secret` with a missing or mismatched `UMAMI_PROXY_SECRET` fail closed with HTTP `403` (while ordinary direct requests without `x-umami-proxy-secret` remain compatible). `vercel.json` defaults `COLLECT_API_ENDPOINT=/e.json` at build time; see [FIRST_PARTY_PROXY_CONTRACT.md](./FIRST_PARTY_PROXY_CONTRACT.md).
 - **CI** — Vercel deploy workflows and automatic upstream sync.
 
 If you want stock Umami, clone and run the [official repository](https://github.com/umami-software/umami) instead. Official Docker images also do **not** include these patches.
@@ -69,7 +70,7 @@ Optional: set `TWO_FACTOR_ENCRYPTION_KEY` to a 64-character hex string to enable
 
 MCP is disabled by default. Set `MCP_ENABLED=1` to enable the `/mcp` endpoint, then authenticate with an API key generated under Settings → API keys.
 
-Fork-specific variables are documented in [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
+Fork-specific variables and contracts are documented in [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md) and [FIRST_PARTY_PROXY_CONTRACT.md](./FIRST_PARTY_PROXY_CONTRACT.md).
 
 ### Build and start
 

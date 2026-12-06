@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { getLocation, hasBlockedIp } from './detect';
+import { getClientInfo, getLocation, hasBlockedIp } from './detect';
 import { getIpAddress } from './ip';
 
 const IP = '127.0.0.1';
@@ -19,11 +19,13 @@ vi.mock('maxmind', () => ({
 beforeEach(() => {
   vi.resetAllMocks();
 
+  delete globalThis['maxmind'];
   delete globalThis['maxmind-asn'];
   delete process.env.CLIENT_IP_HEADER;
   delete process.env.IGNORE_ASN;
   delete process.env.IGNORE_IP;
   delete process.env.SKIP_LOCATION_HEADERS;
+  delete process.env.UMAMI_PROXY_SECRET;
 });
 
 test('getIpAddress: Custom header', () => {
@@ -116,4 +118,189 @@ test('hasBlockedIp: allows traffic when the ASN database cannot be loaded', asyn
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
   await expect(hasBlockedIp('43.156.0.1')).resolves.toBe(false);
+});
+
+test('getLocation: prefers x-umami-proxy-* headers over x-vercel-ip-* when secret matches', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'CN',
+    region: 'CN-SH',
+    city: 'Shanghai',
+  });
+});
+
+test('getLocation: returns null without reading x-vercel-ip-* or maxmind when authenticated proxy omits country', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toBeNull();
+
+  expect(maxmind.open).not.toHaveBeenCalled();
+});
+
+test('getLocation: ignores spoofed x-umami-proxy-* headers when secret is missing or mismatched', async () => {
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'US',
+    region: 'US-CA',
+    city: 'San Jose',
+  });
+
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'wrong-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'US',
+    region: 'US-CA',
+    city: 'San Jose',
+  });
+});
+
+test('getClientInfo: ignores payload.ip and payload.userAgent for authenticated proxy requests and skips maxmind', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  const headerUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
+  const request = new Request('http://localhost/api/send', {
+    headers: {
+      'user-agent': headerUserAgent,
+      'x-umami-proxy-secret': 'proxy-secret',
+      'x-umami-proxy-ip': '203.0.113.5',
+      'x-umami-proxy-country': 'CN',
+      'x-umami-proxy-region': 'SH',
+      'x-umami-proxy-city': 'Shanghai',
+      'x-vercel-ip-country': 'US',
+      'x-vercel-ip-country-region': 'CA',
+      'x-vercel-ip-city': 'San Jose',
+    },
+  });
+
+  await expect(
+    getClientInfo(request, { ip: '6.6.6.6', userAgent: 'SpoofedAgent/1.0' }),
+  ).resolves.toMatchObject({
+    ip: '203.0.113.5',
+    userAgent: headerUserAgent,
+    country: 'CN',
+    region: 'CN-SH',
+    city: 'Shanghai',
+  });
+
+  expect(maxmind.open).not.toHaveBeenCalled();
+});
+
+test('getClientInfo: does not fall back to maxmind when authenticated proxy omits country and payload.ip is present', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  const headerUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
+  const request = new Request('http://localhost/api/send', {
+    headers: {
+      'user-agent': headerUserAgent,
+      'x-umami-proxy-secret': 'proxy-secret',
+      'x-umami-proxy-ip': '203.0.113.5',
+      'x-vercel-ip-country': 'US',
+      'x-vercel-ip-country-region': 'CA',
+      'x-vercel-ip-city': 'San Jose',
+    },
+  });
+
+  await expect(
+    getClientInfo(request, { ip: '6.6.6.6', userAgent: 'SpoofedAgent/1.0' }),
+  ).resolves.toMatchObject({
+    ip: '203.0.113.5',
+    userAgent: headerUserAgent,
+    country: undefined,
+    region: undefined,
+    city: undefined,
+  });
+
+  expect(maxmind.open).not.toHaveBeenCalled();
+});
+
+test('getClientInfo: preserves payload.ip and payload.userAgent overrides for direct requests', async () => {
+  isLocalhost.default.mockResolvedValue(false);
+  maxmind.open.mockResolvedValue({
+    get: () => ({
+      country: { iso_code: 'DE' },
+      subdivisions: [{ iso_code: 'BE' }],
+      city: { names: { en: 'Berlin' } },
+    }),
+  } as any);
+
+  const request = new Request('http://localhost/api/send', {
+    headers: {
+      'user-agent': 'HeaderAgent/1.0',
+      'x-real-ip': '198.51.100.99',
+      'x-vercel-ip-country': 'US',
+    },
+  });
+
+  await expect(
+    getClientInfo(request, { ip: '6.6.6.6', userAgent: 'PayloadAgent/1.0' }),
+  ).resolves.toMatchObject({
+    ip: '6.6.6.6',
+    userAgent: 'PayloadAgent/1.0',
+    country: 'DE',
+    region: 'DE-BE',
+    city: 'Berlin',
+  });
+
+  expect(maxmind.open).toHaveBeenCalledTimes(1);
 });

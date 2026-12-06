@@ -5,6 +5,7 @@ import isLocalhost from 'is-localhost-ip';
 import maxmind, { type AsnResponse, type Reader } from 'maxmind';
 import { UAParser } from 'ua-parser-js';
 import { getIpAddress, stripPort } from '@/lib/ip';
+import { getTrustedProxyLocationHeaders, isTrustedProxyRequest } from '@/lib/trusted-proxy';
 import { safeDecodeURIComponent } from '@/lib/url';
 
 const MAXMIND = 'maxmind';
@@ -94,6 +95,24 @@ export async function getLocation(ip: string = '', headers: Headers, skipHeaders
   }
 
   if (!skipHeaders && !process.env.SKIP_LOCATION_HEADERS) {
+    const trustedProxyLocation = getTrustedProxyLocationHeaders(headers);
+
+    if (trustedProxyLocation) {
+      if (!trustedProxyLocation.country) {
+        return null;
+      }
+
+      const country = decodeHeader(trustedProxyLocation.country);
+      const region = decodeHeader(trustedProxyLocation.region);
+      const city = decodeHeader(trustedProxyLocation.city);
+
+      return {
+        country,
+        region: getRegionCode(country, region),
+        city,
+      };
+    }
+
     for (const provider of PROVIDER_HEADERS) {
       const countryHeader = headers.get(provider.countryHeader);
       if (countryHeader) {
@@ -135,9 +154,14 @@ export async function getLocation(ip: string = '', headers: Headers, skipHeaders
 }
 
 export async function getClientInfo(request: Request, payload: Record<string, any>) {
-  const userAgent = payload?.userAgent || request.headers.get('user-agent');
-  const ip = payload?.ip || getIpAddress(request.headers);
-  const location = await getLocation(ip, request.headers, !!payload?.ip);
+  const isTrustedProxy = isTrustedProxyRequest(request.headers);
+  const userAgent = isTrustedProxy
+    ? request.headers.get('user-agent')
+    : payload?.userAgent || request.headers.get('user-agent');
+  const ip = isTrustedProxy
+    ? getIpAddress(request.headers)
+    : payload?.ip || getIpAddress(request.headers);
+  const location = await getLocation(ip, request.headers, !isTrustedProxy && !!payload?.ip);
   const country = safeDecodeURIComponent(location?.country);
   const region = safeDecodeURIComponent(location?.region);
   const city = safeDecodeURIComponent(location?.city);

@@ -9,6 +9,7 @@ import { createToken, parseToken } from '@/lib/jwt';
 import { fetchWebsite } from '@/lib/load';
 import { parseRequest } from '@/lib/request';
 import { badRequest, forbidden, json, serverError } from '@/lib/response';
+import { hasInvalidProxyAuth } from '@/lib/trusted-proxy';
 import { safeDecodeURI, safeDecodeURIComponent } from '@/lib/url';
 import {
   createSession,
@@ -22,6 +23,10 @@ import { collectionSchema } from './request-schema';
 
 export async function POST(request: Request) {
   try {
+    if (hasInvalidProxyAuth(request.headers)) {
+      return forbidden();
+    }
+
     const { body, error } = await parseRequest(request, collectionSchema, { skipAuth: true });
 
     if (error) {

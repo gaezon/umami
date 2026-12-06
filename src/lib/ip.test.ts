@@ -240,6 +240,45 @@ describe('getIpAddress with TRUSTED_PROXIES', () => {
   });
 });
 
+describe('getIpAddress with UMAMI_PROXY_SECRET', () => {
+  test('prefers x-umami-proxy-ip over standard headers when secret matches', () => {
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'proxy-secret');
+    expect(
+      getIpAddress(
+        headers({
+          'x-umami-proxy-secret': 'proxy-secret',
+          'x-umami-proxy-ip': '203.0.113.5',
+          'x-real-ip': '10.0.0.8',
+          'x-forwarded-for': '10.0.0.8',
+        }),
+      ),
+    ).toBe('203.0.113.5');
+  });
+
+  test('ignores spoofed x-umami-proxy-ip when secret is missing or invalid', () => {
+    expect(
+      getIpAddress(
+        headers({
+          'x-umami-proxy-secret': 'proxy-secret',
+          'x-umami-proxy-ip': '203.0.113.5',
+          'x-real-ip': '192.0.2.9',
+        }),
+      ),
+    ).toBe('192.0.2.9');
+
+    vi.stubEnv('UMAMI_PROXY_SECRET', 'proxy-secret');
+    expect(
+      getIpAddress(
+        headers({
+          'x-umami-proxy-secret': 'wrong-secret',
+          'x-umami-proxy-ip': '203.0.113.5',
+          'x-real-ip': '192.0.2.9',
+        }),
+      ),
+    ).toBe('192.0.2.9');
+  });
+});
+
 describe('stripPort', () => {
   test('returns nullish input unchanged', () => {
     expect(stripPort(undefined)).toBeUndefined();
