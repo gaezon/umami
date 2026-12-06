@@ -19,6 +19,7 @@ For the official project, docs, releases, and support, use:
 These are the local additions on top of upstream. They are not part of official Umami.
 
 - **Public article-views API** — `GET /api/public/article-views` for blog pageview counts. See [PUBLIC_ARTICLE_VIEWS.md](./PUBLIC_ARTICLE_VIEWS.md).
+- **Trusted first-party proxy headers** — When `UMAMI_PROXY_SECRET` matches `x-umami-proxy-secret`, `/api/send` reads client IP and geolocation from `x-umami-proxy-ip`, `x-umami-proxy-country`, `x-umami-proxy-region`, and `x-umami-proxy-city` instead of overwritten second-hop proxy headers (paired with `COLLECT_API_ENDPOINT=/e.json` when proxied behind `/p/v.js`).
 - **CI** — Vercel deploy workflows and automatic upstream sync.
 
 If you want stock Umami, clone and run the [official repository](https://github.com/umami-software/umami) instead. Official Docker images also do **not** include these patches.

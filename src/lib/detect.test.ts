@@ -24,6 +24,7 @@ beforeEach(() => {
   delete process.env.IGNORE_ASN;
   delete process.env.IGNORE_IP;
   delete process.env.SKIP_LOCATION_HEADERS;
+  delete process.env.UMAMI_PROXY_SECRET;
 });
 
 test('getIpAddress: Custom header', () => {
@@ -116,4 +117,95 @@ test('hasBlockedIp: allows traffic when the ASN database cannot be loaded', asyn
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
   await expect(hasBlockedIp('43.156.0.1')).resolves.toBe(false);
+});
+
+test('getLocation: prefers x-umami-proxy-* headers over x-vercel-ip-* when secret matches', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'CN',
+    region: 'CN-SH',
+    city: 'Shanghai',
+  });
+});
+
+test('getLocation: returns null without reading x-vercel-ip-* or maxmind when authenticated proxy omits country', async () => {
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toBeNull();
+
+  expect(maxmind.open).not.toHaveBeenCalled();
+});
+
+test('getLocation: ignores spoofed x-umami-proxy-* headers when secret is missing or mismatched', async () => {
+  isLocalhost.default.mockResolvedValue(false);
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'proxy-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'US',
+    region: 'US-CA',
+    city: 'San Jose',
+  });
+
+  process.env.UMAMI_PROXY_SECRET = 'proxy-secret';
+
+  await expect(
+    getLocation(
+      '203.0.113.5',
+      new Headers({
+        'x-umami-proxy-secret': 'wrong-secret',
+        'x-umami-proxy-country': 'CN',
+        'x-umami-proxy-region': 'SH',
+        'x-umami-proxy-city': 'Shanghai',
+        'x-vercel-ip-country': 'US',
+        'x-vercel-ip-country-region': 'CA',
+        'x-vercel-ip-city': 'San Jose',
+      }),
+      false,
+    ),
+  ).resolves.toEqual({
+    country: 'US',
+    region: 'US-CA',
+    city: 'San Jose',
+  });
 });

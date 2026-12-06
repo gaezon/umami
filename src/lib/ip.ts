@@ -1,4 +1,5 @@
 import ipaddr from 'ipaddr.js';
+import { getTrustedProxyIp } from './trusted-proxy';
 
 export const IP_ADDRESS_HEADERS = [
   ...(process.env.CLOUD_MODE ? ['x-umami-client-ip'] : []), // Umami custom header (cloud mode only)
@@ -177,6 +178,12 @@ function parseHeaderValue(header: string, value: string) {
 }
 
 export function getIpAddress(headers: Headers) {
+  const trustedProxyIp = getTrustedProxyIp(headers);
+
+  if (trustedProxyIp) {
+    return parseHeaderValue('x-forwarded-for', trustedProxyIp);
+  }
+
   const customHeader = process.env.CLIENT_IP_HEADER;
 
   if (customHeader && headers.get(customHeader)) {
